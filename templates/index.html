@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 代码审查 Agent Demo</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f9; margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 1000px; margin: 0 auto; background: white; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); overflow: hidden; }
+        .header { background: #2563eb; color: white; padding: 20px 30px; display: flex; justify-content: space-between; align-items: center; }
+        .header h1 { margin: 0; font-size: 24px; }
+        .header span { background: rgba(255,255,255,0.2); padding: 5px 15px; border-radius: 20px; font-size: 14px; }
+        
+        .main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 20px; }
+        @media (max-width: 768px) { .main-grid { grid-template-columns: 1fr; } }
+
+        .editor-section { border-right: 1px solid #e5e7eb; padding-right: 20px; }
+        .result-section {  }
+        
+        textarea { width: 100%; height: 400px; border: 1px solid #d1d5db; border-radius: 8px; padding: 15px; font-family: 'Consolas', monospace; font-size: 14px; resize: vertical; box-sizing: border-box; }
+        textarea:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+
+        .btn { background: #2563eb; color: white; border: none; padding: 12px 24px; border-radius: 8px; font-size: 16px; cursor: pointer; margin-top: 15px; width: 100%; font-weight: bold; transition: all 0.2s; }
+        .btn:hover { background: #1d4ed8; transform: translateY(-1px); }
+        .btn:disabled { background: #9ca3af; cursor: not-allowed; }
+        
+        .result-box { background: #f9fafb; border-radius: 8px; padding: 15px; margin-bottom: 15px; border-left: 4px solid #2563eb; }
+        .result-box h3 { margin-top: 0; font-size: 16px; color: #2563eb; display: flex; align-items: center; gap: 10px; }
+        .result-box ul { padding-left: 20px; margin: 10px 0; list-style-type: none; }
+        .result-box li { padding: 5px 0; border-bottom: 1px solid #e5e7eb; }
+        .result-box li:last-child { border-bottom: none; }
+        
+        .code-preview { background: #1e293b; color: #e2e8f0; padding: 10px; border-radius: 6px; font-size: 12px; overflow-x: auto; white-space: pre-wrap; }
+        
+        .stats-bar { display: flex; justify-content: space-between; padding: 10px 20px; background: #f8fafc; border-top: 1px solid #e5e7eb; font-size: 14px; color: #64748b; }
+        .loading { animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0% { opacity: .5; } 50% { opacity: 1; } 100% { opacity: .5; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>🤖 AI 代码审查 Agent</h1>
+        <span>多 Agent 协作 · 长链推理</span>
+    </div>
+
+    <div class="main-grid">
+        <!-- 左侧：代码输入 -->
+        <div class="editor-section">
+            <h3 style="margin-top:0;">📝 粘贴你的代码</h3>
+            <textarea id="codeInput" placeholder="在此粘贴 Python 代码，例如：&#10;def calculate_sum(a, b):&#10;    print('计算中...')&#10;    if a > 10:&#10;        return a + b&#10;    return a - b">def process_user_data(user_list):
+    # 这是一个示例代码，用于演示 Agent 的审查能力
+    total = 0
+    for user in user_list:
+        if user['age'] > 18:
+            total += user['score']
+            print(f"User {user['id']} processed.")
+    return total / len(user_list)
+</textarea>
+            <button class="btn" onclick="startReview()">🚀 开始审查 (Review & Test)</button>
+        </div>
+
+        <!-- 右侧：结果展示 -->
+        <div class="result-section" id="resultArea">
+            <div style="text-align: center; color: #9ca3af; margin-top: 150px;">
+                <p>等待代码审查...</p>
+                <p style="font-size: 12px;">点击左侧按钮启动多 Agent 协作</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="stats-bar" id="statsBar">
+        <span>⏱️ Token 消耗: 0</span>
+        <span>📊 状态: 等待输入</span>
+        <span>🤖 Agent 模式: Reviewer + Test + Doc</span>
+    </div>
+</div>
+
+<script>
+    async function startReview() {
+        const code = document.getElementById('codeInput').value;
+        const btn = document.querySelector('.btn');
+        const resultArea = document.getElementById('resultArea');
+        const statsBar = document.getElementById('statsBar');
+
+        if (!code.trim()) {
+            alert('请粘贴代码！');
+            return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = "⏳ Agent 正在推理...";
+        resultArea.innerHTML = `
+            <div class="loading" style="text-align:center; padding:50px;">
+                <h3>🔄 多 Agent 协作中</h3>
+                <p>1. Reviewer Agent 扫描逻辑...</p>
+                <p>2. Test Agent 生成单元测试...</p>
+                <p>3. Doc Agent 更新文档...</p>
+            </div>
+        `;
+        statsBar.innerHTML = `<span>⏱️ Token 消耗: 计算中...</span><span>📊 状态: 处理中</span>`;
+
+        try {
+            const response = await fetch('/analyze', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: code })
+            });
+
+            const data = await response.json();
+
+            if (data.error) {
+                alert(data.error);
+                return;
+            }
+
+            resultArea.innerHTML = `
+                <div class="result-box">
+                    <h3>🔍 Reviewer Agent (代码审查)</h3>
+                    <ul>
+                        ${data.review.map(item => `<li>${item}</li>`).join('')}
+                    </ul>
+                </div>
+
+                <div class="result-box">
+                    <h3>🧪 Test Agent (生成单元测试)</h3>
+                    <div class="code-preview">${data.tests[0] || "无法生成测试"}</div>
+                </div>
+
+                <div class="result-box">
+                    <h3>📚 Doc Agent (文档摘要)</h3>
+                    <div style="white-space: pre-wrap; font-size: 14px;">${data.doc}</div>
+                </div>
+            `;
+
+            statsBar.innerHTML = `
+                <span>⏱️ Token 消耗: ${data.token_usage}</span>
+                <span>📊 状态: 已完成 (${data.timestamp})</span>
+                <span>🤖 Agent 模式: 多 Agent 协作成功</span>
+            `;
+
+        } catch (error) {
+            alert('审查失败: ' + error);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "🚀 开始审查 (Review & Test)";
+        }
+    }
+</script>
+
+</body>
+</html>
